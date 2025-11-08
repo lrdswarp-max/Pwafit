@@ -5,6 +5,8 @@ import { Progress } from "@/components/ui/progress"
 import { Badge } from "@/components/ui/badge"
 import { Camera, Calendar, Weight, Ruler, Target } from "lucide-react"
 import { ProgressCharts } from "@/components/charts/progress-charts"
+import { AdvancedProgressCharts } from "@/components/charts/advanced-progress-charts"
+import { getDetailedProgressData } from "@/lib/actions/progress"
 import { ProgressPhotoComparison } from "@/components/progress-photo-comparison"
 import { createClient } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
@@ -38,9 +40,12 @@ export default async function StudentProgressPage() {
     .eq("user_id", user.id)
     .order("taken_at", { ascending: false })
 
+  // Get detailed progress data
+  const detailedProgress = await getDetailedProgressData()
+
   const weightData =
-    measurements?.slice(-6).map((m) => ({
-      date: new Date(m.measured_at).toLocaleDateString("pt-BR", { month: "short" }),
+    measurements?.slice(-8).map((m) => ({
+      date: new Date(m.measured_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }),
       weight: m.weight_kg || 0,
     })) || []
 
@@ -137,20 +142,45 @@ export default async function StudentProgressPage() {
             <Card className="border-border/50">
               <CardHeader>
                 <CardTitle>Evolução de Peso</CardTitle>
-                <CardDescription>Últimos registros</CardDescription>
+                <CardDescription>Últimos 8 registros</CardDescription>
               </CardHeader>
               <CardContent>
-                <ProgressCharts weightData={weightData} workoutData={workoutData} />
+                <AdvancedProgressCharts weightData={weightData} type="weight" />
               </CardContent>
             </Card>
 
             <Card className="border-border/50">
               <CardHeader>
-                <CardTitle>Treinos Completados</CardTitle>
-                <CardDescription>Últimas sessões</CardDescription>
+                <CardTitle>Frequência de Treinos</CardTitle>
+                <CardDescription>Treinos por semana</CardDescription>
               </CardHeader>
               <CardContent>
-                <ProgressCharts weightData={weightData} workoutData={workoutData} />
+                <AdvancedProgressCharts workoutFrequencyData={detailedProgress.workoutFrequencyData} type="frequency" />
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card className="border-border/50">
+              <CardHeader>
+                <CardTitle>Carga Total Levantada</CardTitle>
+                <CardDescription>Volume de treino (kg)</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <AdvancedProgressCharts totalLoadData={detailedProgress.loadData} type="load" />
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/50">
+              <CardHeader>
+                <CardTitle>Evolução de Medidas</CardTitle>
+                <CardDescription>Medidas corporais ao longo do tempo</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <AdvancedProgressCharts
+                  bodyMeasurementsData={detailedProgress.measurementsChartData}
+                  type="measurements"
+                />
               </CardContent>
             </Card>
           </div>
