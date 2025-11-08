@@ -169,3 +169,103 @@ export async function getTrainerStudentsProgress() {
 
   return studentsWithProgress
 }
+
+export async function getDetailedProgressData(userId?: string) {
+  const supabase = await createClient()
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) {
+    throw new Error("Not authenticated")
+  }
+
+  const targetUserId = userId || user.id
+
+  // Get workout sessions with exercise logs
+  const { data: sessions } = await supabase
+    .from("workout_sessions")
+    .select(`
+      *,
+      exercise_logs (
+        exercise_id,
+        set_number,
+        reps,
+        weight_kg
+      )
+    `)
+    .eq("user_id", targetUserId)
+    .order("started_at", { ascending: true })
+    .limit(30)
+
+  // Calculate total load per session
+  const sessionsWithLoad = sessions?.map((session) => {
+    const totalLoad =
+      session.exercise_logs?.reduce((sum: number, log: any) => {
+        return sum + (log.weight_kg || 0) * (log.reps || 0)
+      }, 0) || 0
+
+    return {
+      ...session,
+      totalLoad,
+    }
+  })
+
+  // Get body measurements
+  const { data: measurements } = await supabase
+    .from("body_measurements")
+    .select("*")
+    .eq("user_id", targetUserId)
+    .order("measured_at", { ascending: true })
+
+  // Calculate workout frequency by week
+  const workoutsByWeek: Record<string, number> = {}
+  sessions?.forEach((session) => {
+    const date = new Date(session.started_at)
+    const weekKey = `${date.getFullYear()}-W${getWeekNumber(date)}`
+    workoutsByWeek[weekKey] = (workoutsByWeek[weekKey] || 0) + 1
+  })
+
+  const workoutFrequencyData = Object.entries(workoutsByWeek)
+    .slice(-8)
+    .map(([week, count]) => ({
+      week: `Sem ${week.split("-W")[1]}`,
+      workouts: count,
+      goal: 5, // Default goal of 5 workouts per week
+    }))
+
+  // Prepare load data
+  const loadData = sessionsWithLoad
+    ?.slice(-10)
+    .map((session) => ({
+      date: new Date(session.started_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }),
+      totalKg: session.totalLoad,
+    }))
+
+  // Prepare measurements data
+  const measurementsChartData = measurements?.slice(-8).map((m) => ({
+    date: new Date(m.measured_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }),
+    chest: m.chest_cm,
+    waist: m.waist_cm,
+    hips: m.hips_cm,
+    bicep: m.bicep_left_cm, // Using left bicep as representative
+  }))
+
+  return {
+    sessions: sessionsWithLoad || [],
+    measurements: measurements || [],
+    workoutFrequencyData: workoutFrequencyData || [],
+    loadData: loadData || [],
+    measurementsChartData: measurementsChartData || [],
+  }
+}
+
+// Helper function to get week number
+function getWeekNumber(date: Date): number {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
+  const dayNum = d.getUTCDay() || 7
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum)
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1))
+  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7)
+}

@@ -90,7 +90,12 @@ export async function getMessages(partnerId: string) {
   return messages || []
 }
 
-export async function sendMessage(recipientId: string, content: string) {
+export async function sendMessage(
+  recipientId: string,
+  content: string,
+  attachmentUrl?: string,
+  attachmentType?: string,
+) {
   const supabase = await createClient()
 
   const {
@@ -107,6 +112,8 @@ export async function sendMessage(recipientId: string, content: string) {
       sender_id: user.id,
       recipient_id: recipientId,
       content,
+      attachment_url: attachmentUrl,
+      attachment_type: attachmentType,
     })
     .select()
     .single()
@@ -117,6 +124,40 @@ export async function sendMessage(recipientId: string, content: string) {
   revalidatePath("/dashboard/student/messages")
 
   return data
+}
+
+export async function uploadMessageAttachment(file: File) {
+  const supabase = await createClient()
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) {
+    throw new Error("Not authenticated")
+  }
+
+  // Generate unique file name
+  const fileExt = file.name.split(".").pop()
+  const fileName = `${user.id}/${Date.now()}.${fileExt}`
+
+  // Upload to Supabase Storage
+  const { data, error } = await supabase.storage.from("message-attachments").upload(fileName, file, {
+    cacheControl: "3600",
+    upsert: false,
+  })
+
+  if (error) throw error
+
+  // Get public URL
+  const {
+    data: { publicUrl },
+  } = supabase.storage.from("message-attachments").getPublicUrl(data.path)
+
+  return {
+    url: publicUrl,
+    type: file.type,
+  }
 }
 
 export async function getTrainerStudents() {

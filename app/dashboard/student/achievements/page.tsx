@@ -1,93 +1,58 @@
-"use client"
-
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
-import { Trophy, Target, Flame, Zap, Award, Star, TrendingUp, Calendar } from "lucide-react"
+import { Trophy, Target, Flame, Star } from "lucide-react"
+import { createClient } from "@/lib/supabase/server"
+import { redirect } from "next/navigation"
+import { getUserAchievements, calculateUserProgress } from "@/lib/achievements-engine"
 
-const achievements = [
-  {
-    id: 1,
-    title: "Primeira Semana",
-    description: "Complete sua primeira semana de treinos",
-    icon: Calendar,
-    unlocked: true,
-    date: "15 Jan 2025",
-    color: "text-accent",
-  },
-  {
-    id: 2,
-    title: "Sequência de Fogo",
-    description: "Treine 7 dias consecutivos",
-    icon: Flame,
-    unlocked: true,
-    date: "28 Jan 2025",
-    color: "text-orange-500",
-  },
-  {
-    id: 3,
-    title: "Mestre da Consistência",
-    description: "Complete 30 treinos",
-    icon: Target,
-    unlocked: true,
-    date: "10 Mar 2025",
-    color: "text-primary",
-  },
-  {
-    id: 4,
-    title: "Transformação",
-    description: "Perca 5kg",
-    icon: TrendingUp,
-    unlocked: true,
-    date: "05 Abr 2025",
-    color: "text-green-500",
-  },
-  {
-    id: 5,
-    title: "Velocista",
-    description: "Complete um treino em menos de 30 minutos",
-    icon: Zap,
-    unlocked: false,
-    progress: 85,
-    color: "text-yellow-500",
-  },
-  {
-    id: 6,
-    title: "Campeão",
-    description: "Complete 100 treinos",
-    icon: Trophy,
-    unlocked: false,
-    progress: 62,
-    color: "text-accent",
-  },
-  {
-    id: 7,
-    title: "Estrela Cadente",
-    description: "Treine 30 dias consecutivos",
-    icon: Star,
-    unlocked: false,
-    progress: 40,
-    color: "text-purple-500",
-  },
-  {
-    id: 8,
-    title: "Lenda",
-    description: "Alcance todas as suas metas mensais por 6 meses",
-    icon: Award,
-    unlocked: false,
-    progress: 33,
-    color: "text-cyan-500",
-  },
-]
+// Icon mapping for achievement categories
+const categoryIcons: Record<string, any> = {
+  workouts: Target,
+  consistency: Flame,
+  strength: Trophy,
+  endurance: Star,
+  milestone: Trophy,
+}
 
-const stats = [
-  { label: "Conquistas Desbloqueadas", value: "4/8", icon: Trophy },
-  { label: "Dias Consecutivos", value: "12", icon: Flame },
-  { label: "Total de Treinos", value: "62", icon: Target },
-  { label: "Nível Atual", value: "15", icon: Star },
-]
+// Color mapping for achievement categories
+const categoryColors: Record<string, string> = {
+  workouts: "text-primary",
+  consistency: "text-orange-500",
+  strength: "text-accent",
+  endurance: "text-purple-500",
+  milestone: "text-cyan-500",
+}
 
-export default function StudentAchievementsPage() {
+export default async function StudentAchievementsPage() {
+  const supabase = await createClient()
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) {
+    redirect("/auth/login")
+  }
+
+  // Get user achievements and progress
+  const achievementsData = await getUserAchievements(user.id)
+  const userProgress = await calculateUserProgress(user.id)
+
+  const stats = [
+    {
+      label: "Conquistas Desbloqueadas",
+      value: `${achievementsData.unlockedCount}/${achievementsData.totalCount}`,
+      icon: Trophy,
+    },
+    { label: "Dias Consecutivos", value: userProgress.streakDays.toString(), icon: Flame },
+    { label: "Total de Treinos", value: userProgress.workoutCount.toString(), icon: Target },
+    { label: "Pontos Totais", value: achievementsData.totalPoints.toString(), icon: Star },
+  ]
+
+  const unlockedAchievements = achievementsData.achievements.filter((a) => a.isUnlocked)
+  const lockedAchievements = achievementsData.achievements.filter((a) => !a.isUnlocked)
+
   return (
     <div className="space-y-6">
       <div>
@@ -113,60 +78,92 @@ export default function StudentAchievementsPage() {
         <Card className="border-border/50">
           <CardHeader>
             <CardTitle>Conquistas Desbloqueadas</CardTitle>
-            <CardDescription>Parabéns por essas conquistas!</CardDescription>
+            <CardDescription>Parabéns por essas conquistas! 🎉</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {achievements
-              .filter((a) => a.unlocked)
-              .map((achievement) => (
-                <div
-                  key={achievement.id}
-                  className="flex items-start gap-4 p-4 rounded-lg border border-border/50 bg-card/50"
-                >
-                  <div className={`p-3 rounded-full bg-accent/10 ${achievement.color}`}>
-                    <achievement.icon className="h-6 w-6" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-bold">{achievement.title}</h3>
-                      <Badge variant="secondary" className="text-xs">
-                        Desbloqueada
-                      </Badge>
+            {unlockedAchievements.length > 0 ? (
+              unlockedAchievements.map((achievement) => {
+                const IconComponent = categoryIcons[achievement.category || "workouts"] || Trophy
+                const colorClass = categoryColors[achievement.category || "workouts"]
+
+                return (
+                  <div
+                    key={achievement.id}
+                    className="flex items-start gap-4 p-4 rounded-lg border border-border/50 bg-card/50"
+                  >
+                    <div className={`p-3 rounded-full bg-accent/10 ${colorClass}`}>
+                      <IconComponent className="h-6 w-6" />
                     </div>
-                    <p className="text-sm text-muted-foreground mt-1">{achievement.description}</p>
-                    <p className="text-xs text-muted-foreground mt-2">{achievement.date}</p>
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-bold">{achievement.name}</h3>
+                        <Badge variant="secondary" className="text-xs">
+                          +{achievement.points} pts
+                        </Badge>
+                      </div>
+                      <p className="text-sm text-muted-foreground mt-1">{achievement.description}</p>
+                      {achievement.unlockedAt && (
+                        <p className="text-xs text-muted-foreground mt-2">
+                          Desbloqueada em {new Date(achievement.unlockedAt).toLocaleDateString("pt-BR")}
+                        </p>
+                      )}
+                    </div>
+                    <div className="text-4xl">{achievement.icon}</div>
                   </div>
-                </div>
-              ))}
+                )
+              })
+            ) : (
+              <div className="text-center py-8 text-muted-foreground">
+                <p>Nenhuma conquista desbloqueada ainda.</p>
+                <p className="text-sm mt-2">Complete seu primeiro treino para começar!</p>
+              </div>
+            )}
           </CardContent>
         </Card>
 
         <Card className="border-border/50">
           <CardHeader>
             <CardTitle>Em Progresso</CardTitle>
-            <CardDescription>Continue treinando para desbloquear</CardDescription>
+            <CardDescription>Continue treinando para desbloquear 💪</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {achievements
-              .filter((a) => !a.unlocked)
-              .map((achievement) => (
-                <div key={achievement.id} className="flex items-start gap-4 p-4 rounded-lg border border-border/50">
-                  <div className={`p-3 rounded-full bg-muted ${achievement.color} opacity-50`}>
-                    <achievement.icon className="h-6 w-6" />
-                  </div>
-                  <div className="flex-1">
-                    <h3 className="font-bold">{achievement.title}</h3>
-                    <p className="text-sm text-muted-foreground mt-1">{achievement.description}</p>
-                    <div className="mt-3 space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-muted-foreground">Progresso</span>
-                        <span className="font-bold">{achievement.progress}%</span>
-                      </div>
-                      <Progress value={achievement.progress} className="h-2" />
+            {lockedAchievements.length > 0 ? (
+              lockedAchievements.map((achievement) => {
+                const IconComponent = categoryIcons[achievement.category || "workouts"] || Trophy
+                const colorClass = categoryColors[achievement.category || "workouts"]
+
+                return (
+                  <div key={achievement.id} className="flex items-start gap-4 p-4 rounded-lg border border-border/50">
+                    <div className={`p-3 rounded-full bg-muted ${colorClass} opacity-50`}>
+                      <IconComponent className="h-6 w-6" />
                     </div>
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-bold">{achievement.name}</h3>
+                        <Badge variant="outline" className="text-xs">
+                          {achievement.points} pts
+                        </Badge>
+                      </div>
+                      <p className="text-sm text-muted-foreground mt-1">{achievement.description}</p>
+                      <div className="mt-3 space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-muted-foreground">
+                            {achievement.currentProgress}/{achievement.requirement_value}
+                          </span>
+                          <span className="font-bold">{Math.round(achievement.progressPercentage)}%</span>
+                        </div>
+                        <Progress value={achievement.progressPercentage} className="h-2" />
+                      </div>
+                    </div>
+                    <div className="text-4xl opacity-30">{achievement.icon}</div>
                   </div>
-                </div>
-              ))}
+                )
+              })
+            ) : (
+              <div className="text-center py-8 text-muted-foreground">
+                <p>Todas as conquistas desbloqueadas! 🎉</p>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
